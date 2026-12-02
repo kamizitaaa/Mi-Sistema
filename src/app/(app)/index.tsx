@@ -10,9 +10,15 @@ import { BottomTabInset, MaxContentWidth, Spacing, Typeface } from '@/constants/
 import { useAuth } from '@/context/auth-context';
 import { useTheme } from '@/hooks/use-theme';
 import { formatNoteDate, formatToday, getDisplayName, getGreeting } from '@/lib/format';
+import {
+  fetchNotes,
+  friendlyMessage,
+  loadNotesFast,
+  saveNotesCache,
+  type FetchResult,
+  type Note,
+} from '@/lib/notes-cache';
 import { supabase } from '@/lib/supabase';
-
-type Note = { id: string; title: string; created_at: string };
 
 export default function NotesScreen() {
   const theme = useTheme();
@@ -21,6 +27,7 @@ export default function NotesScreen() {
   const [title, setTitle] = useState('');
   const [focused, setFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
 
   // Edit window
   const [editing, setEditing] = useState<Note | null>(null);
@@ -36,25 +43,23 @@ export default function NotesScreen() {
   const today = useMemo(() => formatToday(), []);
   const greeting = useMemo(() => getGreeting(), []);
 
-  const loadNotes = useCallback(async () => {
-    const { data, error: loadError } = await supabase
-      .from('notes')
-      .select('id, title, created_at')
-      .order('created_at', { ascending: false });
-    if (loadError) setError(loadError.message);
-    else setNotes(data ?? []);
+  const userId = session?.user.id ?? '';
+
+  const showResult = useCallback((result: FetchResult) => {
+    setOffline(result.offline);
+    if (result.error) {
+      setError(result.error);
+    } else {
+      setError(null);
+      setNotes(result.notes);
+    }
   }, []);
 
+  const loadNotes = useCallback(() => fetchNotes(userId).then(showResult), [userId, showResult]);
+
   useEffect(() => {
-    supabase
-      .from('notes')
-      .select('id, title, created_at')
-      .order('created_at', { ascending: false })
-      .then(({ data, error: loadError }) => {
-        if (loadError) setError(loadError.message);
-        else setNotes(data ?? []);
-      });
-  }, []);
+    loadNotesFast(userId, showResult);
+  }, [userId, showResult]);
 
   async function addNote() {
     const text = title.trim();
@@ -63,7 +68,7 @@ export default function NotesScreen() {
     // user_id is filled by the database (default auth.uid())
     const { error: insertError } = await supabase.from('notes').insert({ title: text });
     if (insertError) {
-      setError(insertError.message);
+      setError(friendlyMessage(insertError.message));
       return;
     }
     setTitle('');
@@ -95,7 +100,7 @@ export default function NotesScreen() {
     setSaving(false);
 
     if (updateError) {
-      setDialogError(updateError.message);
+      setDialogError(friendlyMessage(updateError.message));
       return;
     }
     if (!data || data.length === 0) {
@@ -103,7 +108,9 @@ export default function NotesScreen() {
       return;
     }
 
-    setNotes((current) => current.map((note) => (note.id === editing.id ? { ...note, title: text } : note)));
+    const updated = notes.map((note) => (note.id === editing.id ? { ...note, title: text } : note));
+    setNotes(updated);
+    saveNotesCache(userId, updated);
     setEditing(null);
   }
 
@@ -114,9 +121,11 @@ export default function NotesScreen() {
     setRemoving(false);
 
     if (deleteError) {
-      setError(deleteError.message);
+      setError(friendlyMessage(deleteError.message));
     } else {
-      setNotes((current) => current.filter((note) => note.id !== deleting.id));
+      const remaining = notes.filter((note) => note.id !== deleting.id);
+      setNotes(remaining);
+      saveNotesCache(userId, remaining);
     }
     setDeleting(null);
   }
@@ -151,6 +160,12 @@ export default function NotesScreen() {
           <ThemedText type="small" style={{ color: theme.danger }}>
             {error}
           </ThemedText>
+        )}
+
+        {offline && (
+          <View style={[styles.offlineBanner, { backgroundColor: theme.backgroundSelected }]}>
+            <ThemedText type="small">Sin conexión. Mostrando tus últimas notas guardadas.</ThemedText>
+          </View>
         )}
 
         <View style={[styles.counter, { backgroundColor: theme.accent }]}>
@@ -279,6 +294,7 @@ const styles = StyleSheet.create({
   },
   input: { flex: 1, fontFamily: Typeface.medium, fontSize: 16, paddingVertical: 12, outlineStyle: 'none' as never },
   saveButton: { minHeight: 46, paddingVertical: 10, paddingHorizontal: Spacing.three, borderRadius: 14 },
+  offlineBanner: { borderRadius: Spacing.three, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   counter: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
   note: {
     flexDirection: 'row',

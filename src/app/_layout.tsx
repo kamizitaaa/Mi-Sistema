@@ -12,8 +12,10 @@ import { Platform, useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { AuthProvider, useAuth } from '@/context/auth-context';
+import { registerServiceWorker } from '@/lib/register-service-worker';
 
 SplashScreen.preventAutoHideAsync();
+registerServiceWorker();
 
 function RootStack() {
   const { session, loading } = useAuth();
