@@ -77,7 +77,7 @@ export default function LoginScreen() {
           <View style={styles.brandRow}>
             <Image source={require('../../public/images/icon-192-new.png')} style={styles.logo} />
             <ThemedText type="title" style={styles.heroTitle}>
-              Mi Sistema
+              Mis notas
             </ThemedText>
           </View>
           <ThemedText style={styles.heroText}>Tus notas en la nube, siempre a la mano.</ThemedText>

@@ -17,7 +17,7 @@ export default function Root({ children }: PropsWithChildren) {
         <meta name="theme-color" content="#208AEF" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-title" content="Mi Sistema" />
+        <meta name="apple-mobile-web-app-title" content="Mis notas" />
 
         <link rel="manifest" href="/manifest.json" />
         <link rel="apple-touch-icon" href="/images/icon-192-new.png" />
@@ -28,7 +28,7 @@ export default function Root({ children }: PropsWithChildren) {
 
       <body>
         <div id="splash">
-          <img src="/images/icon-192-new.png" alt="Mi Sistema" />
+          <img src="/images/icon-192-new.png" alt="Mis Notas" />
         </div>
         {children}
       </body>

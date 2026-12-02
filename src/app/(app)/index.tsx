@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { Dialog } from '@/components/dialog';
 import { PrimaryButton } from '@/components/primary-button';
 import { ScreenHero } from '@/components/screen-hero';
 import { ThemedText } from '@/components/themed-text';
@@ -20,6 +21,16 @@ export default function NotesScreen() {
   const [title, setTitle] = useState('');
   const [focused, setFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Edit window
+  const [editing, setEditing] = useState<Note | null>(null);
+  const [draft, setDraft] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+
+  // Delete confirmation window
+  const [deleting, setDeleting] = useState<Note | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   const name = getDisplayName(session?.user.email) || 'bienvenido';
   const today = useMemo(() => formatToday(), []);
@@ -59,10 +70,55 @@ export default function NotesScreen() {
     loadNotes();
   }
 
-  async function deleteNote(id: string) {
-    const { error: deleteError } = await supabase.from('notes').delete().eq('id', id);
-    if (deleteError) setError(deleteError.message);
-    else setNotes((current) => current.filter((note) => note.id !== id));
+  function openEdit(note: Note) {
+    setEditing(note);
+    setDraft(note.title);
+    setDialogError(null);
+  }
+
+  async function saveEdit() {
+    if (!editing) return;
+    const text = draft.trim();
+    if (!text) {
+      setDialogError('La nota no puede estar vacía.');
+      return;
+    }
+
+    setSaving(true);
+    setDialogError(null);
+    // .select() returns the changed rows, so we can tell when the database blocked the update.
+    const { data, error: updateError } = await supabase
+      .from('notes')
+      .update({ title: text })
+      .eq('id', editing.id)
+      .select('id');
+    setSaving(false);
+
+    if (updateError) {
+      setDialogError(updateError.message);
+      return;
+    }
+    if (!data || data.length === 0) {
+      setDialogError('No se pudo guardar. Falta correr el SQL de actualizar en Supabase.');
+      return;
+    }
+
+    setNotes((current) => current.map((note) => (note.id === editing.id ? { ...note, title: text } : note)));
+    setEditing(null);
+  }
+
+  async function confirmDelete() {
+    if (!deleting) return;
+    setRemoving(true);
+    const { error: deleteError } = await supabase.from('notes').delete().eq('id', deleting.id);
+    setRemoving(false);
+
+    if (deleteError) {
+      setError(deleteError.message);
+    } else {
+      setNotes((current) => current.filter((note) => note.id !== deleting.id));
+    }
+    setDeleting(null);
   }
 
   const counter = notes.length === 1 ? '1 nota guardada' : `${notes.length} notas guardadas`;
@@ -134,19 +190,67 @@ export default function NotesScreen() {
                     {when}
                   </ThemedText>
                 </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Borrar nota ${item.title}`}
-                  onPress={() => deleteNote(item.id)}
-                  hitSlop={8}>
-                  <ThemedText type="smallBold" style={{ color: theme.danger }}>
-                    Borrar
-                  </ThemedText>
-                </Pressable>
+                <View style={styles.actions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Editar nota ${item.title}`}
+                    onPress={() => openEdit(item)}
+                    hitSlop={8}>
+                    <ThemedText type="smallBold" style={{ color: theme.action }}>
+                      Editar
+                    </ThemedText>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Eliminar nota ${item.title}`}
+                    onPress={() => setDeleting(item)}
+                    hitSlop={8}>
+                    <ThemedText type="smallBold" style={{ color: theme.danger }}>
+                      Eliminar
+                    </ThemedText>
+                  </Pressable>
+                </View>
               </View>
             </View>
           );
         }}
+      />
+
+      <Dialog
+        visible={editing !== null}
+        title="Editar nota"
+        confirmLabel="Guardar"
+        busy={saving}
+        onConfirm={saveEdit}
+        onCancel={() => setEditing(null)}>
+        <TextInput
+          accessibilityLabel="Texto de la nota"
+          autoFocus
+          style={[
+            styles.editInput,
+            { backgroundColor: theme.background, color: theme.text, borderColor: theme.backgroundSelected },
+          ]}
+          value={draft}
+          onChangeText={setDraft}
+          onSubmitEditing={saveEdit}
+          returnKeyType="done"
+        />
+        {dialogError && (
+          <ThemedText type="small" style={{ color: theme.danger }}>
+            {dialogError}
+          </ThemedText>
+        )}
+      </Dialog>
+
+      <Dialog
+        visible={deleting !== null}
+        title="¿Eliminar esta nota?"
+        message={deleting ? `"${deleting.title}" se borrará y no se puede recuperar.` : undefined}
+        confirmLabel="Sí, eliminar"
+        danger
+        busy={removing}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleting(null)}
       />
     </ThemedView>
   );
@@ -188,4 +292,14 @@ const styles = StyleSheet.create({
   marker: { width: 6, alignSelf: 'stretch', marginVertical: -Spacing.three, borderRadius: 0 },
   noteBody: { flex: 1, gap: 2 },
   noteTitle: { fontFamily: Typeface.semibold },
+  actions: { alignItems: 'flex-end', gap: Spacing.one },
+  editInput: {
+    borderWidth: 2,
+    borderRadius: Spacing.three,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 12,
+    fontSize: 16,
+    fontFamily: Typeface.medium,
+    outlineStyle: 'none' as never,
+  },
 });

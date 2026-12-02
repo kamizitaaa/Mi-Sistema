@@ -44,5 +44,5 @@ const styles = StyleSheet.create({
   inner: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center', gap: Spacing.one },
   intro: { color: Brand.ink, fontFamily: Typeface.semibold, fontSize: 17 },
   title: { color: '#FFFFFF' },
-  detail: { color: Brand.ink, fontFamily: Typeface.medium, fontSize: 15, textTransform: 'capitalize' },
+  detail: { color: Brand.ink, fontFamily: Typeface.medium, fontSize: 15 },
 });

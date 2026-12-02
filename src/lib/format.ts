@@ -14,7 +14,8 @@ export function getGreeting(date: Date = new Date()): string {
 }
 
 export function formatToday(date: Date = new Date()): string {
-  return date.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
+  const text = date.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** "hoy", "ayer" or "12 nov" */
